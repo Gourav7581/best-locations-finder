@@ -1,66 +1,128 @@
-import { useState } from "react";
-import { ArrowRight, CheckCircle2, Clock3, Mail, MapPin, MessageCircle, Phone, Send, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, RefreshCw, Send } from "lucide-react";
 import NavbarSection from "../Components/NavbarSection";
 import FooterSection from "../Components/FooterSection";
+import { prefersReducedMotion } from "../hooks";
+
+const CONTACT_EMAIL = "grprem75@gmail.com";
+const topics = ["General question", "Suggest a place", "Report wrong information", "Work together", "Something else"];
+const POSTCARD_PHOTO = "https://images.unsplash.com/photo-1477587458883-47145ed94245?auto=format&fit=crop&w=1000&q=80";
+const today = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+function Postcard({ name, topic, message, flipped, sending }) {
+  const card = useRef();
+
+  const tilt = (event) => {
+    if (event.pointerType !== "mouse" || prefersReducedMotion()) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width - 0.5;
+    const y = (event.clientY - box.top) / box.height - 0.5;
+    card.current.style.setProperty("--tilt-x", `${(-y * 14).toFixed(2)}deg`);
+    card.current.style.setProperty("--tilt-y", `${(x * 14).toFixed(2)}deg`);
+  };
+  const settle = () => {
+    card.current.style.removeProperty("--tilt-x");
+    card.current.style.removeProperty("--tilt-y");
+  };
+
+  return (
+    <div className="postcard-space" onPointerMove={tilt} onPointerLeave={settle} aria-hidden="true">
+      <div className={`postcard${flipped ? " is-flipped" : ""}${sending ? " is-sending" : ""}`} ref={card}>
+        <div className="postcard-back">
+          <div className="postcard-note">
+            <p>{message || "Your message appears here as you write."}</p>
+            <span>{name && `– ${name}`}</span>
+          </div>
+          <div className="postcard-side">
+            <div className="postcard-stamp"><img src={POSTCARD_PHOTO} alt="" /></div>
+            <div className="postcard-mark">{today}</div>
+            <ul><li>ExplorePlace</li><li>Udaipur, Rajasthan</li><li>{topic}</li></ul>
+          </div>
+        </div>
+        <div className="postcard-front"><img src={POSTCARD_PHOTO} alt="" /><span>Greetings from Jaipur</span></div>
+      </div>
+    </div>
+  );
+}
 
 function Contact() {
-  const [sent, setSent] = useState(false);
+  const [form, setForm] = useState({ name: "", topic: topics[0], message: "" });
+  const [flipped, setFlipped] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+
+  useEffect(() => {
+    if (!sending) return undefined;
+    const timer = setTimeout(() => setSending(false), 1500);
+    return () => clearTimeout(timer);
+  }, [sending]);
+
+  const update = (event) => {
+    const { name, value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+    setFlipped(false);
+  };
+
+  // The site has no server, so the visitor's own email app sends the message.
   const handleSubmit = (event) => {
     event.preventDefault();
-    setSent(true);
-    event.currentTarget.reset();
+    const subject = encodeURIComponent(`ExplorePlace: ${form.topic}`);
+    const body = encodeURIComponent(`${form.message}\n\n${form.name}`);
+    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${subject}&body=${body}`;
+    setFlipped(false);
+    setSending(true);
+    setOpened(true);
+  };
+
+  const copyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(CONTACT_EMAIL);
+      setCopied(true);
+    } catch {
+      window.prompt("Copy this address:", CONTACT_EMAIL);
+    }
   };
 
   return (
     <>
       <NavbarSection />
-      <main className="contact-page">
-        <section className="inner-hero contact-modern-hero">
-          <div className="inner-hero-orb orb-one" /><div className="inner-hero-orb orb-two" />
-          <div className="container position-relative">
-            <span className="page-kicker"><Sparkles size={14} /> Let’s talk</span>
-            <h1>We’d love to hear<br /><em>what you’re planning.</em></h1>
-            <p>Questions, feedback, missing places or a travel idea? Send a note and help us make ExplorePlace more useful.</p>
+      <main className="contact">
+        <div className="contact-card">
+          <div className="page-head">
+            <h1>Send a postcard</h1>
+            <p>Know a place that is missing, found something wrong, or want to work together? Write a few lines.</p>
           </div>
-        </section>
+          <Postcard {...form} flipped={flipped} sending={sending} />
+          <button type="button" className="button-quiet" onClick={() => setFlipped((current) => !current)}>
+            <RefreshCw size={16} /> Turn the card over
+          </button>
+        </div>
 
-        <section className="contact-modern-section">
-          <div className="container">
-            <div className="row g-4 g-lg-5">
-              <div className="col-lg-5">
-                <span className="section-eyebrow">Get in touch</span>
-                <h2 className="modern-section-title">A real conversation starts here.</h2>
-                <p className="contact-intro">Whether you found an incorrect listing, have a feature idea or simply want to say hello—we’re listening.</p>
-                <div className="contact-methods">
-                  <a href="mailto:grprem75@gmail.com" className="contact-method"><span className="contact-method-icon violet"><Mail /></span><div><small>Email us</small><strong>info@exploreplace.com</strong></div><ArrowRight size={17} /></a>
-                  <a href="tel:+919571070183" className="contact-method"><span className="contact-method-icon coral"><Phone /></span><div><small>Call us</small><strong>+91 98765 43210</strong></div><ArrowRight size={17} /></a>
-                  <a href="https://www.openstreetmap.org/search?query=Udaipur%20Rajasthan" target="_blank" rel="noreferrer" className="contact-method"><span className="contact-method-icon blue"><MapPin /></span><div><small>Find us</small><strong>Udaipur, Rajasthan</strong></div><ArrowRight size={17} /></a>
-                </div>
-                <div className="response-note"><Clock3 size={19} /><div><strong>We usually reply within 1–2 working days.</strong><span>Monday to Friday · 10:00 AM–6:00 PM IST</span></div></div>
-              </div>
-
-              <div className="col-lg-7">
-                <div className="modern-contact-card">
-                  <div className="form-heading"><span className="form-heading-icon"><MessageCircle /></span><div><h3>Send us a message</h3><p>Tell us how we can help.</p></div></div>
-                  {sent && <div className="form-success"><CheckCircle2 size={19} /><div><strong>Message captured!</strong><span>This demo currently stores no messages; connect a backend endpoint before production.</span></div></div>}
-                  <form onSubmit={handleSubmit}>
-                    <div className="row g-3">
-                      <div className="col-md-6"><label>Your name</label><input required type="text" placeholder="Gourav Sharma" /></div>
-                      <div className="col-md-6"><label>Email address</label><input required type="email" placeholder="you@example.com" /></div>
-                      <div className="col-12"><label>What is this about?</label><select defaultValue=""><option value="" disabled>Choose a topic</option><option>General question</option><option>Suggest a place</option><option>Report incorrect information</option><option>Partnership</option><option>Other</option></select></div>
-                      <div className="col-12"><label>Your message</label><textarea required rows="6" placeholder="Write your message here..." /></div>
-                      <div className="col-12"><button type="submit" className="form-submit-btn">Send message <Send size={17} /></button></div>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            </div>
+        <form className="contact-form" onSubmit={handleSubmit}>
+          <label>Your name<input required name="name" autoComplete="name" value={form.name} onChange={update} /></label>
+          <label>
+            Topic
+            <select name="topic" value={form.topic} onChange={update}>
+              {topics.map((topic) => <option key={topic}>{topic}</option>)}
+            </select>
+          </label>
+          <label>Message<textarea required name="message" rows="7" value={form.message} onChange={update} /></label>
+          <button type="submit" className="button-primary">Open in my email app <Send size={17} /></button>
+          <p aria-live="polite">
+            {opened
+              ? "Your email app should be open with the message ready. Press send there to finish."
+              : "Your email app opens with this message filled in."}
+          </p>
+          <div className="contact-direct">
+            <span>No email app on this device?</span>
+            <button type="button" className="button-quiet" onClick={copyEmail}>
+              {copied ? <Check size={17} /> : <Copy size={17} />} {copied ? "Address copied" : "Copy email address"}
+            </button>
           </div>
-        </section>
-
-        <section className="contact-map-banner">
-          <div className="container"><div className="map-banner-inner"><div className="map-pin-pulse"><MapPin /></div><div><span className="section-eyebrow">Our home</span><h2>Inspired by the city of lakes.</h2><p>ExplorePlace is imagined in Udaipur and built for travellers across India.</p></div><a href="https://www.openstreetmap.org/search?query=Udaipur%20Rajasthan" target="_blank" rel="noreferrer">Open map <ArrowRight size={17} /></a></div></div>
-        </section>
+        </form>
       </main>
       <FooterSection />
     </>

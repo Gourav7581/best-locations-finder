@@ -1,43 +1,55 @@
 import { Link } from "react-router-dom";
-import { FaFacebookF, FaInstagram, FaTwitter, FaYoutube, FaMapMarkerAlt, FaEnvelope, FaPhone } from "react-icons/fa";
+import { ArrowUp } from "lucide-react";
+import { heightAt } from "./IndiaMap/terrain";
+
+const popularCities = ["Jaipur", "Varanasi", "Mumbai", "Kochi", "Leh", "Shillong"];
+
+// The land in profile along 77.3° E, from Kanyakumari north to the Karakoram.
+const PROFILE_BARS = 96;
+const profile = Array.from({ length: PROFILE_BARS }, (_, index) =>
+  heightAt(77.3, 8.2 + (index / (PROFILE_BARS - 1)) * 27.6)
+);
+const tallest = Math.max(...profile);
+const profilePath = `M0 10${profile
+  .map((height, index) => `V${(10 - (height / tallest) * 9.8).toFixed(2)}H${index + 1}`)
+  .join("")}V10Z`;
 
 function FooterSection() {
   return (
-    <footer className="footer">
-      <div className="container">
-        <div className="row gy-4">
-          <div className="col-lg-4">
-            <h3 className="footer-logo">Explore<span style={{ color: "#8f8ff5" }}>Place</span></h3>
-            <p className="footer-text">Thoughtful travel discovery for curious people exploring the many stories, flavours and landscapes of India.</p>
-            <div className="social-icons">
-              <a href="https://facebook.com" target="_blank" rel="noreferrer" aria-label="Facebook"><FaFacebookF /></a>
-              <a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><FaInstagram /></a>
-              <a href="https://twitter.com" target="_blank" rel="noreferrer" aria-label="Twitter"><FaTwitter /></a>
-              <a href="https://youtube.com" target="_blank" rel="noreferrer" aria-label="YouTube"><FaYoutube /></a>
-            </div>
+    <footer className="site-footer">
+      <svg className="footer-profile" viewBox={`0 0 ${PROFILE_BARS} 10`} preserveAspectRatio="none" aria-hidden="true">
+        <path d={profilePath} />
+      </svg>
+
+      <div className="footer-body">
+        <div className="footer-main">
+          <div className="footer-intro">
+            <Link to="/" className="brand">ExplorePlace</Link>
+            <p>Sights, stays and places to eat around any city in India, on one map.</p>
           </div>
-          <div className="col-lg-2 col-md-4">
-            <h5>Discover</h5>
-            <ul className="footer-links">
-              <li><Link to="/">Explore</Link></li>
-              <li><Link to="/about">About us</Link></li>
-              <li><Link to="/contact">Contact</Link></li>
-              <li><a href="https://www.openstreetmap.org" target="_blank" rel="noreferrer">OpenStreetMap</a></li>
+          <nav aria-labelledby="footer-cities">
+            <h2 id="footer-cities">Start with a city</h2>
+            <ul className="footer-cities">
+              {popularCities.map((city) => (
+                <li key={city}><Link to="/" state={{ openCity: city }}>{city}</Link></li>
+              ))}
             </ul>
-          </div>
-          <div className="col-lg-2 col-md-4">
-            <h5>Resources</h5>
-            <ul className="footer-links"><li>Travel guide</li><li>Saved places</li><li>Privacy policy</li><li>Terms</li></ul>
-          </div>
-          <div className="col-lg-4 col-md-4">
-            <h5>Say hello</h5>
-            <div className="contact-item"><FaMapMarkerAlt /><span>Udaipur, Rajasthan, India</span></div>
-            <div className="contact-item"><FaEnvelope /><span>info@exploreplace.com</span></div>
-            <div className="contact-item"><FaPhone /><span>+91 98765 43210</span></div>
-          </div>
+          </nav>
+          <nav aria-labelledby="footer-site">
+            <h2 id="footer-site">ExplorePlace</h2>
+            <ul>
+              <li><Link to="/">Explore the map</Link></li>
+              <li><Link to="/about">About</Link></li>
+              <li><Link to="/contact">Contact</Link></li>
+            </ul>
+          </nav>
         </div>
-        <hr />
-        <div className="footer-bottom">© 2026 ExplorePlace. Built for curious travellers across India.</div>
+        <div className="footer-end">
+          <span>© {new Date().getFullYear()} ExplorePlace</span>
+          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+            Back to top <ArrowUp size={17} />
+          </button>
+        </div>
       </div>
     </footer>
   );

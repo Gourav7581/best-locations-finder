@@ -1,35 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import axios from "axios";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import NavbarSection from "../Components/NavbarSection";
 import HeroSection from "../Components/HeroSection";
 import CardSection from "../Components/CardSection";
 import FooterSection from "../Components/FooterSection";
+import { destinations } from "../data/destinations";
 import { indiaStates } from "../data/indiaStates";
-import { API_BASE_URL } from "../config";
-import { Building2, Coffee, Landmark, Map } from "lucide-react";
+import { searchCities, searchPlaces } from "../services/placesService";
+import { useSavedPlaces } from "../hooks";
 
-const categoryImageSets = {
-  places: [
-    "https://images.unsplash.com/photo-1599661046289-e31897846e41?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1477587458883-47145ed94245?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1524492412937-b28074a5d7da?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1548013146-72479768bada?auto=format&fit=crop&w=900&q=80",
-  ],
-  hotels: [
-    "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1551882547-ff40c63fe5fa?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1445019980597-93fa8acb246c?auto=format&fit=crop&w=900&q=80",
-  ],
-  cafes: [
-    "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1552566626-52f8b828add9?auto=format&fit=crop&w=900&q=80",
-    "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=900&q=80",
-  ],
-};
-
-const DISCOVERY_CACHE_KEY = "exploreplace-discovery-state";
+const DISCOVERY_CACHE_KEY = "exploreplace-discovery-v2";
 const RETURN_MARKER_KEY = "exploreplace-returning-from-details";
 const SCROLL_POSITION_KEY = "exploreplace-results-scroll-y";
 
@@ -65,7 +45,23 @@ function Home() {
   const [cafes, setCafes] = useState(initialCache?.cafes || []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const skipInitialFetch = useRef(Boolean(initialCache?.selectedCity));
+  const [saved, toggleSaved] = useSavedPlaces();
+  const navigate = useNavigate();
+  const { openCity } = useLocation().state || {};
+
+  // City links in the footer arrive here with the city to open.
+  useEffect(() => {
+    const place = destinations.find(({ name }) => name === openCity);
+    if (!place) return;
+    setSelectedState(place.state);
+    setSelectedCity(place);
+    window.scrollTo(0, 0);
+    navigate("/", { replace: true, state: null });
+  }, [openCity, navigate]);
+  const restoredCity =
+    initialCache?.places.length || initialCache?.hotels.length || initialCache?.cafes.length
+      ? initialCache.selectedCity
+      : null;
 
   useEffect(() => {
     try {
@@ -113,155 +109,126 @@ function Home() {
     if (!selectedState || inputValue.trim().length < 2) return [];
 
     try {
-      const response = await axios.get(`${API_BASE_URL}/api/free/cities`, {
-        params: { input: inputValue.trim(), state: selectedState },
-      });
+      const cities = await searchCities(inputValue, selectedState);
+      setError("");
 
-      return response.data.map((city) => ({
+      return cities.map((city) => ({
         value: city.placeId,
         label: city.label,
         name: city.name,
         latitude: city.latitude,
         longitude: city.longitude,
       }));
-    } catch (requestError) {
-      setError(
-        requestError.response?.data?.message || "Cities could not be loaded"
-      );
+    } catch {
+      setError("Cities could not be loaded. Please try again in a moment.");
       return [];
     }
   };
 
   useEffect(() => {
     if (!selectedState || !selectedCity?.name) {
+      setLoading(false);
       setPlaces([]);
       setHotels([]);
       setCafes([]);
       return;
     }
 
-    if (skipInitialFetch.current) {
-      skipInitialFetch.current = false;
-      return;
-    }
+    // Results for this city were already restored from the session.
+    if (selectedCity === restoredCity) return;
 
-    const fetchGooglePlaces = async () => {
+    let cancelled = false;
+
+    const fetchPlaces = async () => {
       setLoading(true);
       setError("");
+      setPlaces([]);
+      setHotels([]);
+      setCafes([]);
 
       try {
-        const response = await axios.get(`${API_BASE_URL}/api/free/places`, {
-          params: {
-            lat: selectedCity.latitude,
-            lng: selectedCity.longitude,
-          },
-        });
+        const results = await searchPlaces(selectedCity.latitude, selectedCity.longitude);
+        // The user may have picked another city while this one was loading.
+        if (cancelled) return;
 
-        const withPhotoUrls = (items, category) => {
-          const imageFrequency = items.reduce((counts, item) => {
-            if (item.image) counts[item.image] = (counts[item.image] || 0) + 1;
-            return counts;
-          }, {});
-
-          return items.map((item, index) => {
-            const repeatedImage = item.image && imageFrequency[item.image] > 1;
-            const displayImage = repeatedImage
-              ? categoryImageSets[category][index % categoryImageSets[category].length]
-              : item.image;
-
-            return {
-              ...item,
-              image: displayImage
-                ? displayImage.startsWith("http")
-                  ? displayImage
-                  : `${API_BASE_URL}${displayImage}`
-                : categoryImageSets[category][index % categoryImageSets[category].length],
-            };
-          });
-        };
-
-        setPlaces(withPhotoUrls(response.data.places, "places"));
-        setHotels(withPhotoUrls(response.data.hotels, "hotels"));
-        setCafes(withPhotoUrls(response.data.cafes, "cafes"));
-      } catch (requestError) {
-        setError(
-          requestError.response?.data?.message || "Places could not be loaded"
-        );
+        setPlaces(results.places);
+        setHotels(results.hotels);
+        setCafes(results.cafes);
+      } catch {
+        if (!cancelled) setError("Places could not be loaded. Please try again in a moment.");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    fetchGooglePlaces();
-  }, [selectedState, selectedCity]);
+    fetchPlaces();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedState, selectedCity, restoredCity]);
 
-  const cityName = selectedCity?.name || "your city";
+  const resultCount = places.length + hotels.length + cafes.length;
+  const sections = [
+    { id: "see", title: "Things to see", variant: "photos", data: places, emptyText: "No named sights are mapped within 10 km." },
+    { id: "stay", title: "Places to stay", variant: "stay", data: hotels, emptyText: "No hotels or guest houses are mapped within 10 km." },
+    { id: "eat", title: "Places to eat", variant: "eat", data: cafes, emptyText: "No restaurants or cafés are mapped within 10 km." },
+  ];
 
   return (
     <>
       <NavbarSection />
-      <HeroSection
-        states={indiaStates}
-        selectedState={selectedState}
-        selectedCity={selectedCity}
-        setSelectedState={(state) => {
-          setSelectedState(state);
-          setSelectedCity(null);
-        }}
-        setSelectedCity={setSelectedCity}
-        loadCities={loadCities}
-      />
+      <main>
+        <HeroSection
+          states={indiaStates}
+          selectedState={selectedState}
+          selectedCity={selectedCity}
+          setSelectedState={(state) => {
+            setSelectedState(state);
+            setSelectedCity(null);
+          }}
+          setSelectedCity={setSelectedCity}
+          onMapSelect={(place) => {
+            setSelectedState(place.state);
+            setSelectedCity(place);
+          }}
+          loadCities={loadCities}
+          loading={loading}
+          resultCount={resultCount}
+        />
 
-      <main className="discovery-content results-page">
-      <div className="results-content">
-      {error && <div className="modern-alert container mt-4">{error}</div>}
-      {loading && (
-        <div className="loading-state container text-center py-5">
-          <div className="modern-spinner" role="status" />
-          <h3>Finding the best of {cityName}</h3>
-          <p>Gathering places, stays and local flavours for you...</p>
-        </div>
-      )}
+        {error && <p className="notice" role="alert">{error}</p>}
 
-      <section className="stats-section count-summary">
-        <div className="stat-item"><span className="stat-icon lavender"><Landmark size={20} /></span><div><h3>{places.length}</h3><p>Places to see</p></div></div>
-        <div className="stat-divider" />
-        <div className="stat-item"><span className="stat-icon sky"><Building2 size={20} /></span><div><h3>{hotels.length}</h3><p>Places to stay</p></div></div>
-        <div className="stat-divider" />
-        <div className="stat-item"><span className="stat-icon peach"><Coffee size={20} /></span><div><h3>{cafes.length}</h3><p>Places to eat</p></div></div>
-        <div className="stat-divider" />
-        <div className="stat-item"><span className="stat-icon mint"><Map size={20} /></span><div><h3>India</h3><p>Nationwide</p></div></div>
-      </section>
+        {selectedCity && (
+          <div className="results" id="results" aria-busy={loading}>
+            <div className="results-head">
+              <h2>{selectedCity.name}</h2>
+              {resultCount > 0 && (
+                <nav aria-label="Result types">
+                  {sections.map(({ id, title, data }) => <a key={id} href={`#${id}`}>{title} <span>{data.length}</span></a>)}
+                </nav>
+              )}
+            </div>
 
-      {!loading && !selectedCity && (
-        <section className="empty-discovery container">
-          <span className="empty-icon"><Map size={28} /></span>
-          <span className="section-eyebrow">Your next story starts here</span>
-          <h2>Choose a city to begin exploring</h2>
-          <p>Search any Indian city above and we’ll surface attractions, hotels, cafés and restaurants nearby.</p>
-        </section>
-      )}
-
-      {!loading && selectedCity && (
-        <>
-          <section className="places-section">
-            <CardSection eyebrow="Popular destinations" title={`Most loved places in ${cityName}`} data={places} showPrice={false} />
-          </section>
-          <section className="hotel-section">
-            <CardSection eyebrow="Top stays" title={`Handpicked stays in ${cityName}`} data={hotels} showPrice={false} />
-          </section>
-          <section className="cafe-section">
-            <CardSection eyebrow="Local favourites" title={`Cafes and flavours in ${cityName}`} data={cafes} showPrice={false} />
-          </section>
-        </>
-      )}
-
-      <div className="container text-center text-muted small py-3">
-        City data by GeoNames · Place data © OpenStreetMap contributors
-      </div>
-      </div>
+            {loading && (
+              <div className="photo-grid" aria-hidden="true">
+                {Array.from({ length: 5 }, (_, index) => <div className="photo-card is-placeholder" key={index} />)}
+              </div>
+            )}
+            {!loading && !error && resultCount === 0 && (
+              <p className="result-empty">Nothing is mapped around {selectedCity.name} yet. Try a larger town nearby.</p>
+            )}
+            {resultCount > 0 && sections.map((section) => (
+              <CardSection key={section.id} {...section} city={selectedCity} saved={saved} onToggleSaved={toggleSaved} />
+            ))}
+            {resultCount > 0 && (
+              <p className="data-credit">
+                Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.{" "}
+                <Link to="/about#credits">All credits</Link>
+              </p>
+            )}
+          </div>
+        )}
       </main>
-
       <FooterSection />
     </>
   );
