@@ -23,15 +23,13 @@ The application combines live geographic data with a modern card-based interface
 
 ## Highlights
 
-- **Pan-India city discovery** — Search cities across all Indian states and union territories.
-- **Live nearby recommendations** — Discover attractions, accommodation, cafés, and restaurants within a 10 km radius.
-- **Rich detail pages** — Display every available OpenStreetMap field, including timings, contact details, cuisine, accessibility, operator, website, and coordinates.
-- **Google Maps integration** — Open any selected destination directly in Google Maps using its name and address.
-- **Smart navigation state** — State, city, results, counts, and scroll position survive navigation to a detail page and back.
-- **Resilient image experience** — Unique source images are retained; repeated or missing images rotate through category-specific visual sets.
-- **Responsive travel UI** — Scenic hero, asynchronous city selector, animated interactions, mobile navigation, live counts, and responsive cards.
-- **Admin data-entry tools** — Separate forms for maintaining locations, places, hotels, and restaurants in MongoDB.
-- **Optional Google Places support** — Backend endpoints are available for richer Google Places results and photo proxying when an API key is configured.
+- **Live 3D relief map of India**: more than 2,000 instanced hexagonal columns, drawn with Three.js. Pick a city and the camera flies there along a route arc.
+- **City discovery**: search cities in every state and union territory, or tap one on the map.
+- **Real, location-checked photos**: images come from Wikipedia and Wikimedia Commons, and an article found by name is used only if it sits at the same spot.
+- **Useful ranking**: documented sights come first instead of raw map order.
+- **Resilient data**: three OpenStreetMap servers are tried in turn, with Photon as the backup.
+- **Place pages**: summary, opening hours, contact details and a map for each place.
+- **Light and accessible**: the 3D code loads separately, pauses off screen, lowers its resolution on slow devices and respects reduced-motion settings.
 
 ## How It Works
 
@@ -48,16 +46,18 @@ flowchart LR
 
 GeoNames handles city autocomplete and coordinates. The backend then queries OpenStreetMap through the Overpass API, normalizes inconsistent community data, removes duplicate results, classifies each location, and returns presentation-ready JSON to the React client.
 
+> **Live site:** the frontend now calls GeoNames and OpenStreetMap directly from `bestlocationfinder/src/services/placesService.js`, so only `bestlocationfinder/` needs to be deployed. Photon is used as a backup when Overpass is unavailable. The `backend/` folder and the admin pages are kept for future work and are not part of the live site.
+
 ## Technology Stack
 
 | Layer | Technologies |
 | --- | --- |
-| Frontend | React 19, React Router, Axios, React Bootstrap, React Select |
-| UI and motion | Framer Motion, Lucide React, React Icons, Three.js, React Three Fiber |
+| Frontend | React 19, React Router, React Select |
+| UI and motion | Three.js, React Three Fiber, Lucide React, CSS |
 | Backend | Node.js, Express 5 |
 | Database | MongoDB, Mongoose |
 | Uploads | Multer, Express static files |
-| External data | GeoNames, OpenStreetMap Overpass API, optional Google Places API |
+| External data | GeoNames, OpenStreetMap (Overpass, Photon), Wikipedia, Wikimedia Commons |
 | Testing/build | React Testing Library, Jest, Create React App |
 
 ## Engineering Decisions
@@ -74,9 +74,9 @@ Open geographic data varies between locations. The backend safely normalizes tag
 
 External city and place responses are cached in memory to reduce repeated network requests. Browser `sessionStorage` preserves the active discovery session and restores the exact result position after viewing a card.
 
-### Image fallback strategy
+### Honest photos
 
-When many OpenStreetMap records share the same fallback image, the frontend rotates four category-specific images. Genuine unique images from the source remain untouched.
+Sights use a photo from their own Wikipedia article, or the closest geotagged Wikimedia Commons photo within 120 metres. When neither exists the card shows no photo, rather than a stock image of somewhere else.
 
 ## Project Structure
 
